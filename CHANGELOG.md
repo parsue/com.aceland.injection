@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ---
 # Release - published
 
+## [1.0.7] - 2026-12-01
+- update dependencies version
+
 ## [1.0.6] - 2026-12-01
 ### Fixed
 - The Source Generator no longer emits `ACEDI005` ("mark the type 'partial'") for plain data classes that merely declare a private or parameterized constructor without any injection intent. A constructor is now only treated as an injection target when it carries `[Inject]`, the type is marked `[Injectable]`, or the type has other `[Inject]`/component members. This stops false warnings on unrelated third-party scripts (e.g. `[System.Serializable]` POCOs).
