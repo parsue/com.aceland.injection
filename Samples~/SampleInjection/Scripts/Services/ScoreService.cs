@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using AceLand.Injection;
+using UnityEngine;
 
 namespace AceLand.Sample.Injection.Scripts.Services
 {
@@ -9,6 +10,7 @@ namespace AceLand.Sample.Injection.Scripts.Services
         void Subtract(int amount);
     }
     
+    [Service]
     internal sealed class ScoreService : IScoreService
     {
         private ScoreService()

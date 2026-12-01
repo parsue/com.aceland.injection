@@ -1,7 +1,9 @@
-﻿using UnityEngine;
+﻿using AceLand.Injection;
+using UnityEngine;
 
 namespace AceLand.Sample.Injection.Scripts.Services
 {
+    [Service]
     public sealed class Helper
     {
         private readonly string[] greetings = new[]

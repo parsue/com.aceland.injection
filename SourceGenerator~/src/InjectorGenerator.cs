@@ -179,26 +179,6 @@ namespace AceLand.Injection.SourceGenerator
             var isUnityObject = type.InheritsFrom("UnityEngine.Object");
             model.IsComponent = type.InheritsFrom("UnityEngine.Component");
 
-            // ---- constructor ----
-            if (!isUnityObject)
-            {
-                var ctors = type.InstanceConstructors.Where(k => !k.IsStatic).ToArray();
-                var attributed = ctors.Where(k => k.HasAttr(s.Inject)).ToArray();
-                if (attributed.Length > 1)
-                {
-                    Report(ctx, Diags.MultipleInjectCtors, type, type.Name);
-                    return;
-                }
-                var chosen = attributed.FirstOrDefault()
-                             ?? ctors.OrderByDescending(k => k.Parameters.Length).FirstOrDefault();
-                if (chosen != null && !chosen.IsImplicitlyDeclared || chosen?.Parameters.Length > 0)
-                {
-                    model.Constructor = chosen;
-                    model.HasMultipleConstructors = ctors.Length > 1;
-                }
-                else model.Constructor = chosen;   // parameterless
-            }
-
             // ---- members ----
             foreach (var member in type.EnumerateMembersWithBases())
             {
@@ -235,7 +215,42 @@ namespace AceLand.Injection.SourceGenerator
             }
 
             var forced = type.HasAttr(s.Injectable);
-            if (!forced && model.Members.Count == 0 && model.Methods.Count == 0 &&
+            var hasInjectMembers = model.Members.Count > 0 || model.Methods.Count > 0;
+
+            // ---- constructor ----
+            // A parameterized constructor is only treated as an injection target when there
+            // is explicit injection intent: an [Inject] constructor, an [Injectable] type, or
+            // other [Inject]/component members. Otherwise plain data classes that merely carry
+            // an unrelated attribute (e.g. [System.Serializable]) and declare a private or
+            // parameterized constructor would be wrongly flagged (ACEDI005).
+            if (!isUnityObject)
+            {
+                var ctors = type.InstanceConstructors.Where(k => !k.IsStatic).ToArray();
+                var attributed = ctors.Where(k => k.HasAttr(s.Inject)).ToArray();
+                if (attributed.Length > 1)
+                {
+                    Report(ctx, Diags.MultipleInjectCtors, type, type.Name);
+                    return;
+                }
+
+                if (attributed.Length > 0)
+                {
+                    model.Constructor = attributed[0];
+                    model.HasMultipleConstructors = ctors.Length > 1;
+                }
+                else if (forced || hasInjectMembers)
+                {
+                    var chosen = ctors.OrderByDescending(k => k.Parameters.Length).FirstOrDefault();
+                    if (chosen != null && !chosen.IsImplicitlyDeclared || chosen?.Parameters.Length > 0)
+                    {
+                        model.Constructor = chosen;
+                        model.HasMultipleConstructors = ctors.Length > 1;
+                    }
+                    else model.Constructor = chosen;   // parameterless
+                }
+            }
+
+            if (!forced && !hasInjectMembers &&
                 (model.Constructor == null || model.Constructor.Parameters.Length == 0))
                 return;                                        // nothing to generate
 

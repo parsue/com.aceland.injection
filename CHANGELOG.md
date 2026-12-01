@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 ---
 # Release - published
 
+## [1.0.6] - 2026-12-01
+### Fixed
+- The Source Generator no longer emits `ACEDI005` ("mark the type 'partial'") for plain data classes that merely declare a private or parameterized constructor without any injection intent. A constructor is now only treated as an injection target when it carries `[Inject]`, the type is marked `[Injectable]`, or the type has other `[Inject]`/component members. This stops false warnings on unrelated third-party scripts (e.g. `[System.Serializable]` POCOs).
+- DI-registered services with a private constructor (e.g. `ScoreService`) no longer trigger the IDE inspection "Class is never instantiated" / "Class cannot be instantiated". Added a new `[Service]` marker attribute (in `AceLand.Injection` abstractions) and decorated both `[Service]` and the existing `[Injectable]` with JetBrains `[MeansImplicitUse(InstantiatedNoFixedConstructorSignature, WithMembers)]`; applying either attribute to a service class tells ReSharper/Rider the type and its members are instantiated by the container. As an additional safeguard for source (non-compiled) usage, the implementation type parameters of `Register<TImpl>` / `Register<TContract, TImpl>` / `AddEntryPoint<T>` / `RegisterIfMissing<...>` in `ContainerBuilderExtensions` are also annotated with `[MeansImplicitUse]`. Users no longer need to add `[UsedImplicitly]`/`[Preserve]` manually.
+
 ## [1.0.5] - 2026-11-23
 ### Added
 - Added script icon to `InjectionScope` and `MonoInstaller`.
