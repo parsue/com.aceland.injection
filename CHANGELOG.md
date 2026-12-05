@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 ---
 # Release - published
 
+## [1.0.10] - 2026-12-05
+### Fixed
+- Suppressed a benign `CS0108` warning in consuming projects. With per-level plans, a subclass's generated nested `__AceLandInjector` hides its base's identically-named nested injector; this hiding is intentional, so generated injector files now emit `#pragma warning disable CS0108`.
+
 ## [1.0.9] - 2026-12-05
 ### Added
 - Abstract base classes now participate in source-generated injection. Previously a type such as `abstract class Foo : MonoBehaviour { [Inject] IService _s; }` produced no injector plan, so its `[Inject]` members were silently skipped in concrete subclasses (unless re-declared). The generator now emits an inject-only plan for abstract bases (no constructor; `CanCreateInstance` is `false`), and each level of a type hierarchy gets its own plan from its **declared** members only.
