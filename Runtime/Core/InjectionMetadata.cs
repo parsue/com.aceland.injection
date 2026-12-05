@@ -32,7 +32,8 @@ namespace AceLand.Injection
             {
                 if (m.Component != null)
                     list.Add(new InjectDependency(m.MemberType, DependencyKind.Component, m.Member.Name,
-                        m.Component.Optional, null, m.Component.Source));
+                        m.Component.Optional, null, m.Component.Source,
+                        m.Component.IncludeInactive, m.Component.IncludeSelf));
                 else
                     list.Add(new InjectDependency(m.MemberType,
                         m.Member is FieldInfo ? DependencyKind.Field : DependencyKind.Property,

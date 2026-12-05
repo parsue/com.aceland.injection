@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 ---
 # Release - published
 
+## [1.0.8] - 2026-12-05
+### Fixed
+- Build-time / prefab validation now mirrors the runtime `[Parent]`/`[Child]` lookup semantics. The validator previously used `GetComponentInParent(type)` (ignoring `IncludeInactive` and always including self), which disagreed with the runtime resolver and produced both false positives and false negatives:
+  - **False positive:** a component on an inactive child (e.g. a `[Parent] RectTransform` under a Canvas) that injects fine at runtime (`IncludeInactive` defaults to `true`) was wrongly reported as `[Parent] found no RectTransform`.
+  - **False negative:** because `GetComponentInParent` includes the owning GameObject, a dependency that could only resolve to self passed validation but threw at runtime, since `[Parent]`/`[Child]` default to `IncludeSelf = false`.
+  `InjectionValidator.ComponentPresent` now honours each dependency's `IncludeInactive`/`IncludeSelf` flags and excludes the owner's own transform when `IncludeSelf` is `false`, matching `ComponentResolver.FindSingle` exactly.
+### Changed
+- Bumped `com.aceland.injection.abstractions` dependency to `1.0.3` (adds the `IncludeInactive`/`IncludeSelf` flags on `InjectDependency` used by the validator).
+
 ## [1.0.7] - 2026-12-01
 - update dependencies version
 

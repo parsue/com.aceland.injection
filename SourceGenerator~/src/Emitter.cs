@@ -76,7 +76,8 @@ namespace AceLand.Injection.SourceGenerator
             {
                 if (mem.IsComponent)
                     items.Add($"new {N}.InjectDependency(typeof({mem.TypeFullName}), {N}.DependencyKind.Component, " +
-                              $"\"{mem.Name}\", {Bool(mem.Optional)}, null, {N}.ComponentSource.{mem.ComponentSource})");
+                              $"\"{mem.Name}\", {Bool(mem.Optional)}, null, {N}.ComponentSource.{mem.ComponentSource}, " +
+                              $"{Bool(mem.IncludeInactive)}, {Bool(mem.IncludeSelf)})");
                 else
                     items.Add($"new {N}.InjectDependency(typeof({mem.TypeFullName}), " +
                               $"{N}.DependencyKind.{(mem.IsProperty ? "Property" : "Field")}, \"{mem.Name}\", " +
