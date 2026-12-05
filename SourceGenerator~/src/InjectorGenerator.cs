@@ -172,9 +172,14 @@ namespace AceLand.Injection.SourceGenerator
             // need to re-declare its base's [Inject] members.
             if (type.IsStatic || type.TypeKind == TypeKind.Interface) return;
             if (type.HasAttr(s.NoInjector)) return;
+            // Generic types fall back to reflection. Only surface ACEDI006 when the type
+            // actually carries injection intent; plain generic data classes that merely hold
+            // an unrelated attribute (e.g. [System.Serializable]) must stay silent, mirroring
+            // the ACEDI005 behaviour for non-injecting types.
             if (type.IsGenericType)
             {
-                Report(ctx, Diags.GenericUnsupported, type, type.Name);
+                if (HasInjectionIntent(type, s))
+                    Report(ctx, Diags.GenericUnsupported, type, type.Name);
                 return;
             }
 
@@ -282,6 +287,34 @@ namespace AceLand.Injection.SourceGenerator
 
             model.Nested = model.IsPartial;
             output.Add(model);
+        }
+
+        // Does the type declare any genuine injection intent? Used to decide whether a generic
+        // type is worth an ACEDI006 info. Mirrors the member checks performed in Analyze.
+        static bool HasInjectionIntent(INamedTypeSymbol type, Symbols s)
+        {
+            if (type.HasAttr(s.Injectable)) return true;
+
+            foreach (var member in type.EnumerateDeclaredMembers())
+            {
+                switch (member)
+                {
+                    case IFieldSymbol f when !f.IsStatic && !f.IsImplicitlyDeclared:
+                        if (f.GetAttr(s.Inject) != null || f.GetComponentAttr(s) != null) return true;
+                        break;
+                    case IPropertySymbol p when !p.IsStatic:
+                        if (p.GetAttr(s.Inject) != null || p.GetComponentAttr(s) != null) return true;
+                        break;
+                    case IMethodSymbol m when !m.IsStatic && m.MethodKind == MethodKind.Ordinary:
+                        if (m.GetAttr(s.Inject) != null) return true;
+                        break;
+                    case IMethodSymbol ctor when ctor.MethodKind == MethodKind.Constructor:
+                        if (ctor.GetAttr(s.Inject) != null) return true;
+                        break;
+                }
+            }
+
+            return false;
         }
 
         static void Report(SourceProductionContext ctx, DiagnosticDescriptor d, ISymbol s, params object[] args)

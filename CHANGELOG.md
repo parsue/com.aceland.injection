@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 ---
 # Release - published
 
+## [1.0.11] - 2026-12-05
+### Fixed
+- The Source Generator no longer emits `ACEDI006` ("generic types are not code-generated") for generic types that carry no injection intent. Previously any generic type that merely declared an unrelated attribute (e.g. a `[System.Serializable] ClonableData<T>` POCO) triggered the info diagnostic, even though injection was never involved. `ACEDI006` is now only reported when the generic type is marked `[Injectable]` or declares `[Inject]`/component members or an `[Inject]` constructor — mirroring the `ACEDI005` fix in `1.0.6`. Generic types with genuine injection intent still fall back to reflection and continue to surface the info.
+
 ## [1.0.10] - 2026-12-05
 ### Fixed
 - Suppressed a benign `CS0108` warning in consuming projects. With per-level plans, a subclass's generated nested `__AceLandInjector` hides its base's identically-named nested injector; this hiding is intentional, so generated injector files now emit `#pragma warning disable CS0108`.
