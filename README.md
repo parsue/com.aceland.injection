@@ -108,6 +108,44 @@ public class Hud : MonoBehaviour
 No container to pass around, no reflection to warm up — the injector for `Hud` was
 generated at compile time.
 
+## Abstract Base Classes
+
+`[Inject]` is honoured all the way up an inheritance chain, including **abstract base
+classes**. Each type in the hierarchy gets its own compile-time injector, and at runtime
+the injector is applied **base-first** down to the concrete type — so every level's
+`[Inject]` members are wired exactly once, still with zero reflection on the hot path.
+
+```csharp
+using AceLand.Injection;
+using UnityEngine;
+
+// A shared base that needs services — mark it `partial` so the generator can
+// reach its private/protected members. No constructor is generated for an
+// abstract type; it only contributes an inject step.
+public abstract partial class Enemy : MonoBehaviour
+{
+    [Inject] protected IDamageService _damage;   // injected for every subclass
+    [Self]   protected Rigidbody _body;
+}
+
+public sealed partial class Zombie : Enemy
+{
+    [Inject] private IPathService _path;          // subclass-specific dependency
+
+    void Awake() => DI.Inject(this);              // wires _damage, _body AND _path
+}
+```
+
+Multi-level chains work the same way (`Base → Middle → Leaf`), each level served by its
+own generated plan.
+
+> **The `partial` requirement.** To get the fully generated, zero-reflection plan, an
+> abstract base (and any subclass) that declares **private/protected** `[Inject]` members
+> must be marked `partial` — the generator emits a nested injector inside the type to set
+> those members. If a level is not `partial`, that single level transparently falls back
+> to reflection (diagnostic `ACEDI005`); everything still injects correctly, just not at
+> zero cost for that one level.
+
 ## Open Core
 
 The **runtime is free and open source, forever** — the container, source-generated

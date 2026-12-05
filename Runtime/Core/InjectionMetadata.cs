@@ -9,23 +9,50 @@ namespace AceLand.Injection
     {
         public static IReadOnlyList<InjectDependency> GetDependencies(Type type)
         {
-            if (InjectorPlanRegistry.TryGet(type, out var plan)) return plan.Dependencies;
-
-            var info = InjectTypeInfo.Get(type);
             var list = new List<InjectDependency>();
+            CollectChain(type, type, list);   // base-first, mirrors runtime injection order
+            return list;
+        }
 
-            // Constructors are ordered greediest-first, matching Injector's own selection
-            var ctor = info.AttributedConstructor
-                       ?? (info.Constructors.Length > 0 ? info.Constructors[0] : null);
+        // Aggregates dependencies along the base chain, one level at a time. Each level is served
+        // by its own generated plan when available, otherwise by declared-only reflection. This
+        // mirrors the runtime base-chain injection so metadata matches actual behaviour, and the
+        // declared-only enumeration guarantees no member is reported twice.
+        private static void CollectChain(Type level, Type leaf, List<InjectDependency> list)
+        {
+            if (level == null || IsBoundary(level)) return;
+            CollectChain(level.BaseType, leaf, list);
+            CollectLevel(level, ReferenceEquals(level, leaf), list);
+        }
 
-            if (ctor != null)
+        private static void CollectLevel(Type level, bool isLeaf, List<InjectDependency> list)
+        {
+            if (InjectorPlanRegistry.TryGet(level, out var plan))
             {
-                foreach (var p in ctor.GetParameters())
+                foreach (var d in plan.Dependencies)
                 {
-                    var attr = p.GetCustomAttribute<InjectAttribute>();
-                    list.Add(new InjectDependency(p.ParameterType, DependencyKind.Constructor, p.Name,
-                        p.HasDefaultValue || (attr?.Optional ?? false), attr?.Id));
+                    // Only the concrete leaf type is actually constructed; ignore base ctor deps.
+                    if (d.Kind == DependencyKind.Constructor && !isLeaf) continue;
+                    list.Add(d);
                 }
+                return;
+            }
+
+            var info = InjectTypeInfo.GetDeclared(level);
+
+            if (isLeaf)
+            {
+                // Constructors are not captured in declared-only info; use full info for the leaf ctor.
+                var full = InjectTypeInfo.Get(level);
+                var ctor = full.AttributedConstructor
+                           ?? (full.Constructors.Length > 0 ? full.Constructors[0] : null);
+                if (ctor != null)
+                    foreach (var p in ctor.GetParameters())
+                    {
+                        var attr = p.GetCustomAttribute<InjectAttribute>();
+                        list.Add(new InjectDependency(p.ParameterType, DependencyKind.Constructor, p.Name,
+                            p.HasDefaultValue || (attr?.Optional ?? false), attr?.Id));
+                    }
             }
 
             foreach (var m in info.Members)
@@ -44,9 +71,15 @@ namespace AceLand.Injection
                 foreach (var p in mt.Parameters)
                     list.Add(new InjectDependency(p.ParameterType, DependencyKind.MethodParameter,
                         $"{mt.Method.Name}({p.Name})", mt.Inject.Optional || p.HasDefaultValue, mt.Inject.Id));
-
-            return list;
         }
+
+        private static bool IsBoundary(Type t)
+            => t == typeof(object) ||
+               t == typeof(UnityEngine.MonoBehaviour) ||
+               t == typeof(UnityEngine.Component) ||
+               t == typeof(UnityEngine.Behaviour) ||
+               t == typeof(UnityEngine.ScriptableObject) ||
+               t == typeof(UnityEngine.Object);
 
         public static bool HasAnyInjection(Type type) => GetDependencies(type).Count > 0;
     }

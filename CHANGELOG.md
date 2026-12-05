@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 ---
 # Release - published
 
+## [1.0.9] - 2026-12-05
+### Added
+- Abstract base classes now participate in source-generated injection. Previously a type such as `abstract class Foo : MonoBehaviour { [Inject] IService _s; }` produced no injector plan, so its `[Inject]` members were silently skipped in concrete subclasses (unless re-declared). The generator now emits an inject-only plan for abstract bases (no constructor; `CanCreateInstance` is `false`), and each level of a type hierarchy gets its own plan from its **declared** members only.
+### Changed
+- Injection is now applied along the **base chain, base-first**. At runtime the injector walks from the root base down to the concrete type; each level is served by its own generated plan when available and otherwise falls back to **declared-only reflection**. This preserves true zero-reflection for hierarchies where every level is a generated (partial) plan, while mixed hierarchies (e.g. a non-`partial` base with private `[Inject]` members) still inject correctly via per-level reflection. No member is injected twice.
+- `InjectionMetadata.GetDependencies` now aggregates dependencies along the whole base chain (base-first, each member reported exactly once), matching the new runtime behaviour. Only the concrete leaf type contributes constructor dependencies.
+- To get a fully generated (zero-reflection) plan, abstract bases and their subclasses that declare private/protected `[Inject]` members must be marked `partial`; otherwise that level falls back to reflection (diagnostic `ACEDI005`).
+
 ## [1.0.8] - 2026-12-05
 ### Fixed
 - Build-time / prefab validation now mirrors the runtime `[Parent]`/`[Child]` lookup semantics. The validator previously used `GetComponentInParent(type)` (ignoring `IncludeInactive` and always including self), which disagreed with the runtime resolver and produced both false positives and false negatives:

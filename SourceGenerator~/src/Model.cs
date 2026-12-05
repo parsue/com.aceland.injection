@@ -35,7 +35,7 @@ namespace AceLand.Injection.SourceGenerator
     {
         public readonly INamedTypeSymbol Symbol;
         public IMethodSymbol Constructor;
-        public bool HasMultipleConstructors, IsComponent, IsPartial, Nested;
+        public bool HasMultipleConstructors, IsComponent, IsPartial, Nested, IsAbstract;
         public readonly List<MemberModel> Members = new List<MemberModel>();
         public readonly List<MethodModel> Methods = new List<MethodModel>();
 
@@ -167,20 +167,13 @@ namespace AceLand.Injection.SourceGenerator
                    .OfType<TypeDeclarationSyntax>()
                    .Any(d => d.Modifiers.Any(m => m.ValueText == "partial"));
 
-        public static IEnumerable<ISymbol> EnumerateMembersWithBases(this INamedTypeSymbol type)
-        {
-            var chain = new List<INamedTypeSymbol>();
-            for (var t = type; t != null && t.SpecialType != SpecialType.System_Object; t = t.BaseType)
-            {
-                var n = t.ToDisplayString();
-                if (n == "UnityEngine.MonoBehaviour" || n == "UnityEngine.Component" ||
-                    n == "UnityEngine.ScriptableObject" || n == "UnityEngine.Object") break;
-                chain.Add(t);
-            }
-            chain.Reverse();                                   // base first
-            foreach (var t in chain)
-                foreach (var m in t.GetMembers())
-                    yield return m;
-        }
+        /// <summary>
+        /// Members declared directly on <paramref name="type"/> only (no base walking).
+        /// Base classes receive their own plan; the runtime applies plans along the base
+        /// chain (base-first). This lets abstract bases emit an inject-only plan and keeps
+        /// each type's private/protected members accessible from its own nested injector.
+        /// </summary>
+        public static IEnumerable<ISymbol> EnumerateDeclaredMembers(this INamedTypeSymbol type)
+            => type.GetMembers();
     }
 }

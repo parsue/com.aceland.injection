@@ -167,7 +167,10 @@ namespace AceLand.Injection.SourceGenerator
 
         static void Analyze(INamedTypeSymbol type, Symbols s, SourceProductionContext ctx, List<TypeModel> output)
         {
-            if (type.IsStatic || type.IsAbstract || type.TypeKind == TypeKind.Interface) return;
+            // Abstract types are allowed: they emit an inject-only plan (no constructor).
+            // The runtime applies plans along the base chain so a concrete subclass does not
+            // need to re-declare its base's [Inject] members.
+            if (type.IsStatic || type.TypeKind == TypeKind.Interface) return;
             if (type.HasAttr(s.NoInjector)) return;
             if (type.IsGenericType)
             {
@@ -176,11 +179,12 @@ namespace AceLand.Injection.SourceGenerator
             }
 
             var model = new TypeModel(type);
+            model.IsAbstract = type.IsAbstract;
             var isUnityObject = type.InheritsFrom("UnityEngine.Object");
             model.IsComponent = type.InheritsFrom("UnityEngine.Component");
 
-            // ---- members ----
-            foreach (var member in type.EnumerateMembersWithBases())
+            // ---- members (declared on this type only; base types get their own plan) ----
+            foreach (var member in type.EnumerateDeclaredMembers())
             {
                 switch (member)
                 {
@@ -223,7 +227,7 @@ namespace AceLand.Injection.SourceGenerator
             // other [Inject]/component members. Otherwise plain data classes that merely carry
             // an unrelated attribute (e.g. [System.Serializable]) and declare a private or
             // parameterized constructor would be wrongly flagged (ACEDI005).
-            if (!isUnityObject)
+            if (!isUnityObject && !type.IsAbstract)
             {
                 var ctors = type.InstanceConstructors.Where(k => !k.IsStatic).ToArray();
                 var attributed = ctors.Where(k => k.HasAttr(s.Inject)).ToArray();

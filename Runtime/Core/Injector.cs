@@ -18,7 +18,7 @@ namespace AceLand.Injection
             if (TryGetPlan(type, reg, out var plan) && plan.CanCreateInstance && CtorSatisfied(plan, scope, extraArgs))
             {
                 var fast = plan.CreateInstance(scope, extraArgs);
-                plan.Inject(fast, scope);
+                InjectChain(fast, type, scope, reg);            // base-first: plan or reflection per level
                 ApplyOverrides(fast, scope, reg, InjectTypeInfo.Get(type));
                 return fast;
             }
@@ -46,61 +46,90 @@ namespace AceLand.Injection
         {
             if (instance == null) return;
             var type = instance.GetType();
-
-            if (TryGetPlan(type, reg, out var plan))
-            {
-                plan.Inject(instance, scope);
-                if (reg != null && (reg.Members != null || reg.Methods != null))
-                    ApplyOverrides(instance, scope, reg, info ?? InjectTypeInfo.Get(type));
-                return;
-            }
-
-            info ??= InjectTypeInfo.Get(type);
-            var component = instance as Component;
             var ignoreAttributes = reg is { IgnoreAttributes: true };
 
             if (!ignoreAttributes)
+                InjectChain(instance, type, scope, reg);
+
+            ApplyOverrides(instance, scope, reg, info ?? InjectTypeInfo.Get(type));
+        }
+
+        // ------------------------------------------------------------------ base-chain injection
+
+        /// <summary>
+        /// Injects a type and all its base levels, base-first. Each level is served by its own
+        /// generated plan when available, otherwise by declared-only reflection. This keeps true
+        /// zero-reflection for abstract base chains where every level is a generated (partial) plan.
+        /// </summary>
+        private static void InjectChain(object instance, Type level, Container scope, Registration reg)
+        {
+            if (level == null || IsInjectionBoundary(level)) return;
+
+            InjectChain(instance, level.BaseType, scope, reg);  // base-first
+
+            if (!ExplicitPlanRequested(reg) && UseGeneratedPlans &&
+                InjectorPlanRegistry.TryGet(level, out var plan))
+                plan.Inject(instance, scope);
+            else
+                InjectLevelReflection(instance, level, scope, reg);
+        }
+
+        /// <summary>Reflection injection for the members/methods declared directly on <paramref name="level"/>.</summary>
+        private static void InjectLevelReflection(object instance, Type level, Container scope, Registration reg)
+        {
+            var info = InjectTypeInfo.GetDeclared(level);
+            var component = instance as Component;
+
+            foreach (var m in info.Members)
             {
-                foreach (var m in info.Members)
+                if (m.Component != null)
                 {
-                    if (m.Component != null)
-                    {
-                        if (!component)
-                            throw new InjectionException(
-                                $"{info.Type.Name}.{m.Member.Name}: component attributes require a Component.");
-                        var value = ComponentResolver.Resolve(component, m.Component.Source, m.MemberType,
-                                                              m.Component.Optional, m.Component.IncludeInactive,
-                                                              m.Component.IncludeSelf, m.Member.Name);
-                        if (value != null) m.SetValue(instance, value);
-                        continue;
-                    }
-
-                    var attr = m.Inject;
-                    if (scope.TryResolve(m.MemberType, out var resolved, attr.Id)) m.SetValue(instance, resolved);
-                    else if (!attr.Optional)
+                    if (!component)
                         throw new InjectionException(
-                            $"Cannot inject '{info.Type.Name}.{m.Member.Name}': " +
-                            $"{m.MemberType.Name}{(attr.Id != null ? $" #{attr.Id}" : "")} is not registered.");
+                            $"{info.Type.Name}.{m.Member.Name}: component attributes require a Component.");
+                    var value = ComponentResolver.Resolve(component, m.Component.Source, m.MemberType,
+                                                          m.Component.Optional, m.Component.IncludeInactive,
+                                                          m.Component.IncludeSelf, m.Member.Name);
+                    if (value != null) m.SetValue(instance, value);
+                    continue;
                 }
 
-                foreach (var mt in info.Methods)
-                {
-                    var ps = mt.Parameters;
-                    var args = ps.Length == 0 ? Array.Empty<object>() : new object[ps.Length];
-                    for (int i = 0; i < ps.Length; i++)
-                    {
-                        if (scope.TryResolve(ps[i].ParameterType, out var v, mt.Inject.Id)) args[i] = v;
-                        else if (ps[i].HasDefaultValue) args[i] = ps[i].DefaultValue;
-                        else if (mt.Inject.Optional) args[i] = null;
-                        else throw new InjectionException(
-                            $"Cannot invoke {info.Type.Name}.{mt.Method.Name}: missing {ps[i].ParameterType.Name}.");
-                    }
-                    Invoke(mt.Method, instance, args);
-                }
+                var attr = m.Inject;
+                if (scope.TryResolve(m.MemberType, out var resolved, attr.Id)) m.SetValue(instance, resolved);
+                else if (!attr.Optional)
+                    throw new InjectionException(
+                        $"Cannot inject '{info.Type.Name}.{m.Member.Name}': " +
+                        $"{m.MemberType.Name}{(attr.Id != null ? $" #{attr.Id}" : "")} is not registered.");
             }
 
-            ApplyOverrides(instance, scope, reg, info);
+            foreach (var mt in info.Methods)
+            {
+                var ps = mt.Parameters;
+                var args = ps.Length == 0 ? Array.Empty<object>() : new object[ps.Length];
+                for (int i = 0; i < ps.Length; i++)
+                {
+                    if (scope.TryResolve(ps[i].ParameterType, out var v, mt.Inject.Id)) args[i] = v;
+                    else if (ps[i].HasDefaultValue) args[i] = ps[i].DefaultValue;
+                    else if (mt.Inject.Optional) args[i] = null;
+                    else throw new InjectionException(
+                        $"Cannot invoke {info.Type.Name}.{mt.Method.Name}: missing {ps[i].ParameterType.Name}.");
+                }
+                Invoke(mt.Method, instance, args);
+            }
         }
+
+        /// <summary>True when an explicit plan (IgnoreAttributes / ctor signature / parameters) was requested.</summary>
+        private static bool ExplicitPlanRequested(Registration reg)
+            => reg != null && (reg.IgnoreAttributes || reg.ConstructorSignature != null || reg.Parameters != null);
+
+        /// <summary>Stops the base-chain walk at framework roots that never declare injectable members.</summary>
+        private static bool IsInjectionBoundary(Type t)
+            => t == typeof(object) ||
+               t == typeof(UnityEngine.MonoBehaviour) ||
+               t == typeof(UnityEngine.Component) ||
+               t == typeof(UnityEngine.Behaviour) ||
+               t == typeof(UnityEngine.ScriptableObject) ||
+               t == typeof(UnityEngine.Object);
 
         // ------------------------------------------------------------------ explicit plan overrides
 

@@ -30,8 +30,10 @@ namespace AceLand.Injection.SourceGenerator
 
         public static readonly DiagnosticDescriptor MakePartial = new DiagnosticDescriptor(
             "ACEDI005", "Mark the type 'partial' for a generated injector",
-            "'{0}' injects private/protected members; mark it 'partial' to get a generated injector " +
-            "(currently falls back to reflection)", Cat, DiagnosticSeverity.Warning, true);
+            "'{0}' injects private/protected members; mark it 'partial' to get a generated injector. " +
+            "This applies to abstract base classes too: an unmarked base falls back to reflection for " +
+            "its own declared members, even when the concrete subclass is partial",
+            Cat, DiagnosticSeverity.Warning, true);
 
         public static readonly DiagnosticDescriptor GenericUnsupported = new DiagnosticDescriptor(
             "ACEDI006", "Generic types are not code-generated",
